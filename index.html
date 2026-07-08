@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema POS - Refaccionaria Gabriel</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; }
+        body { background-color: #f4f6f9; color: #333; display: flex; height: 100vh; overflow: hidden; }
+        
+        /* Contenedor Principal */
+        .app-container { display: flex; width: 100%; height: 100%; }
+
+        /* Sidebar Navigation */
+        .sidebar { width: 280px; background-color: #2c3e50; color: white; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+        .sidebar h2 { font-size: 1.3rem; margin-bottom: 5px; text-align: center; color: #3498db; }
+        
+        /* SECCIÓN DEL RELOJ Y BOTÓN EN EL SIDEBAR */
+        .control-turno-container {
+            background-color: #34495e;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            border-left: 4px solid #2ecc71;
+        }
+        .reloj-mexico { font-size: 1.3rem; font-weight: bold; color: #ecf0f1; text-align: center; font-family: monospace; margin-bottom: 8px; }
+        .fila-control { display: flex; gap: 8px; align-items: center; justify-content: center; }
+        .btn-turno { background-color: #2ecc71; color: white; border: none; padding: 8px 12px; font-size: 0.9rem; border-radius: 4px; cursor: pointer; font-weight: bold; flex: 1; transition: 0.2s; }
+        .btn-turno:hover { background-color: #27ae60; }
+        .btn-turno:disabled { background-color: #e67e22; cursor: pointer; }
+        .contador-pantalla { font-size: 1.2rem; color: #e74c3c; font-weight: bold; text-align: center; margin-top: 5px; display: none; font-family: monospace; }
+
+        .sidebar button.nav-btn { background: none; border: none; color: #ecf0f1; padding: 12px; text-align: left; font-size: 1rem; cursor: pointer; border-radius: 5px; transition: 0.2s; }
+        .sidebar button.nav-btn:hover, .sidebar button.nav-btn.active { background-color: #34495e; color: #3498db; font-weight: bold; }
+
+        /* Área de contenido principal (se bloquea si no hay turno activo) */
+        .content { flex: 1; padding: 30px; overflow-y: auto; transition: 0.3s; }
+        .content.desactivado { filter: blur(4px); pointer-events: none; opacity: 0.3; }
+        
+        .view { display: none; }
+        .view.active { display: block; }
+        h1 { margin-bottom: 20px; color: #2c3e50; }
+
+        /* Form & Tables */
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; }
+        button.btn { background-color: #3498db; color: white; border: none; padding: 10px 15px; border-radius: 4px; cursor: pointer; font-size: 1rem; display: inline-block; }
+        button.btn:hover { background-color: #2980b9; }
+        button.btn-danger { background-color: #e74c3c; color: white; border: none; padding: 10px 15px; border-radius: 4px; cursor: pointer; }
+        button.btn-danger:hover { background-color: #c0392b; }
+        button.btn-success { background-color: #2ecc71; width: 100%; margin-top: 15px; font-size: 1.2rem; }
+        button.btn-success:hover { background-color: #27ae60; }
+        button.btn-warning { background-color: #f39c12; color: white; margin-top: 10px; }
+        button.btn-warning:hover { background-color: #d35400; }
+        button.btn-info { background-color: #3498db; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.85rem; }
+        button.btn-info:hover { background-color: #2980b9; }
+        
+        /* Botón pequeño para añadir stock */
+        button.btn-stock { background-color: #2ecc71; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 0.85rem; font-weight: bold; margin-right: 5px; }
+        button.btn-stock:hover { background-color: #27ae60; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background-color: #f8f9fa; font-weight: 600; }
+
+        /* POS Layout Split */
+        .pos-container { display: flex; gap: 20px; }
+        .pos-products { flex: 1.5; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .pos-cart { flex: 1; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); display: flex; flex-direction: column; justify-content: space-between; }
+        .total-section { border-top: 2px solid #eee; padding-top: 10px; margin-top: 10px; font-size: 1.2rem; font-weight: bold; text-align: right; }
+
+        /* Input de cantidad manual en el carrito */
+        .cart-qty-input { width: 65px; padding: 5px; font-size: 0.95rem; text-align: center; border: 1px solid #ccc; border-radius: 4px; }
+
+        .search-container { background: #ebf5fb; padding: 15px; border-radius: 6px; border-left: 5px solid #3498db; margin-bottom: 15px; }
+
+        /* Modales */
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); justify-content: center; align-items: center; }
+        .modal-content { background-color: white; padding: 30px; border-radius: 8px; max-width: 650px; width: 100%; max-height: 85vh; overflow-y: auto; }
+        .modal-header { font-size: 1.5rem; font-weight: bold; margin-bottom: 15px; border-bottom: 2px solid #eee; padding-bottom: 10px; color: #2c3e50; }
+        
+        /* Estilos específicos para las tablas del desglose del corte */
+        .tabla-corte { width: 100%; margin-top: 10px; margin-bottom: 15px; font-size: 0.9rem; }
+        .tabla-corte th { background-color: #ecf0f1; padding: 8px; color: #2c3e50; }
+        .tabla-corte td { padding: 8px; border-bottom: 1px solid #f2f4f4; }
+        .seccion-titulo-corte { background: #e8f4f8; padding: 6px 10px; font-weight: bold; margin-top: 15px; border-radius: 4px; color: #2980b9; }
+
+        /* DISEÑO DE TICKET ESTILO TÉRMICO IMPRESORA */
+        .ticket-box { width: 290px; background: #fff; padding: 15px; border: 1px dashed #bbb; margin: 0 auto; font-family: 'Courier New', Courier, monospace; font-size: 0.85rem; color: #000; }
+        .ticket-box h2 { font-size: 1.1rem; text-align: center; text-transform: uppercase; margin-bottom: 2px; font-family: 'Courier New', Courier, monospace; color: #000; }
+        .ticket-box p { margin: 2px 0; font-family: 'Courier New', Courier, monospace; }
+        .ticket-linea { border-top: 1px dashed #000; margin: 8px 0; }
+        .ticket-tabla { width: 100%; font-size: 0.8rem; border-collapse: collapse; margin: 8px 0; }
+        .ticket-tabla th { background: none; padding: 3px 0; font-weight: bold; border-bottom: 1px solid #000; text-align: left; color: #000; }
+        .ticket-tabla td { padding: 4px 0; border: none; text-align: left; }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- BARRA LATERAL -->
+        <div class="sidebar">
+            <h2>Gabos POS</h2>
+            
+            <!-- CONTENEDOR DE RELOJ Y BOTÓN DE TURNO -->
+            <div class="control-turno-container">
+                <div id="reloj" class="reloj-mexico">00:00:00</div>
+                <div class="fila-control">
+                    <button id="btn-iniciar-turno" class="btn-turno" onclick="manejarClickTurno()">⏱️ Iniciar Turno</button>
+                </div>
+                <div id="contador-regresivo" class="contador-pantalla">08:00:00</div>
+            </div>
+
+            <button onclick="switchView('ventas-view')" id="nav-ventas-view" class="nav-btn active">🛒 Ventanilla de Ventas</button>
+            <button onclick="switchView('inventario-view')" id="nav-inventario-view" class="nav-btn">📦 Inventario</button>
+            <button onclick="switchView('gastos-view')" id="nav-gastos-view" class="nav-btn">💸 Gastos del Día</button>
+            <button onclick="switchView('tickets-view')" id="nav-tickets-view" class="nav-btn">📋 Historial de Tickets</button>
+            <button onclick="switchView('asistencia-view')" id="nav-asistencia-view" class="nav-btn">📋 Inicios de Turno</button>
+        </div>
+
+        <!-- CONTENIDO PRINCIPAL -->
+        <div id="area-contenido" class="content desactivado">
+            <!-- VISTA POS / VENTAS -->
+            <div id="ventas-view" class="view active">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h1>Nueva Venta</h1>
+                    <button class="btn btn-warning" onclick="generarCorte()" style="font-size: 1.1rem; padding: 10px 20px;">📊 Hacer Corte del Día</button>
+                </div>
+                <div class="pos-container">
+                    <div class="pos-products">
+                        <div class="search-container">
+                            <label for="pos-buscar-producto" style="color: #2980b9; margin-bottom: 8px;">🔍 Buscar Artículo por Nombre o Código:</label>
+                            <input type="text" id="pos-buscar-producto" placeholder="Escribe para buscar..." oninput="filtrarProductosPOS()">
+                        </div>
+                        <h3>Seleccionar Artículo</h3>
+                        <div class="form-group" style="margin-top: 10px;">
+                            <select id="pos-select-producto" onchange="agregarAlCarrito(this.value)">
+                                <option value="">-- Selecciona un producto --</option>
+                            </select>
+                        </div>
+                        <table>
+                            <thead>
+                                <tr><th>ID</th><th>Nombre</th><th>Precio</th><th>Stock</th></tr>
+                            </thead>
+                            <tbody id="lista-pos-productos"></tbody>
+                        </table>
+                    </div>
+                    
+                    <div class="pos-cart">
+                        <h3>Carrito</h3>
+                        <table style="box-shadow: none;">
+                            <thead><tr><th>Prod</th><th style="width: 80px;">Cant</th><th>Total</th><th></th></tr></thead>
+                            <tbody id="lista-carrito"></tbody>
+                        </table>
+                        <div>
+                            <div class="form-group" style="margin-top: 15px;">
+                                <select id="pos-descuento" onchange="actualizarPreciosCarrito()">
+                                    <option value="0">Sin Descuento (0%)</option>
+                                    <option value="5">Descuento 5%</option>
+                                    <option value="10">Descuento 10%</option>
+                                </select>
+                            </div>
+                            <div class="total-section">Total: $<span id="cart-total">0.00</span></div>
+                            <button class="btn btn-success" onclick="procesarVenta()">Cobrar y Guardar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VISTA INVENTARIO -->
+            <div id="inventario-view" class="view">
+                <h1>Inventario</h1>
+                <div style="background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+                    <form id="form-producto" onsubmit="guardarProducto(event)" style="display: flex; gap: 15px; align-items: flex-end;">
+                        <input type="text" id="prod-id" placeholder="Código" required>
+                        <input type="text" id="prod-nombre" placeholder="Nombre" required>
+                        <input type="number" id="prod-precio" step="0.01" placeholder="Precio" required>
+                        <input type="number" id="prod-stock" placeholder="Stock" required>
+                        <button type="submit" class="btn">Guardar</button>
+                    </form>
+                </div>
+                <table>
+                    <thead><tr><th>ID</th><th>Nombre</th><th>Precio</th><th>Stock</th><th>Acciones</th></tr></thead>
+                    <tbody id="lista-inventario-completo"></tbody>
+                </table>
+            </div>
+
+            <!-- VISTA GASTOS -->
+            <div id="gastos-view" class="view">
+                <h1>Gastos del Día</h1>
+                <div style="background: white; padding: 20px; border-radius: 8px;">
+                    <form id="form-gasto" onsubmit="guardarGasto(event)" style="display: flex; gap: 15px; align-items: flex-end;">
+                        <input type="text" id="gasto-trabajador" placeholder="Nombre de quien gasta" required>
+                        <input type="text" id="gasto-descripcion" placeholder="Concepto / Descripción" required>
+                        <input type="number" id="gasto-monto" step="0.01" placeholder="Monto $" required>
+                        <button type="submit" class="btn btn-danger">Registrar Gasto</button>
+                    </form>
+                </div>
+                <table>
+                    <thead><tr><th>Fecha</th><th>Responsable</th><th>Descripción</th><th>Monto</th></tr></thead>
+                    <tbody id="lista-gastos"></tbody>
+                </table>
+            </div>
+
+            <!-- VISTA HISTORIAL TICKETS -->
+            <div id="tickets-view" class="view">
+                <h1>Historial de Tickets</h1>
+                <table>
+                    <thead><tr><th>ID Ticket</th><th>Fecha y Hora</th><th>Monto Total</th><th>Acciones</th></tr></thead>
+                    <tbody id="lista-historial"></tbody>
+                </table>
+            </div>
+
+            <!-- HISTORIAL INICIOS DE TURNO -->
+            <div id="asistencia-view" class="view">
+                <h1>Historial de Inicios de Turno</h1>
+                <p style="color: #7f8c8d; margin-bottom: 15px;">Lista detallada de los días y horas exactas en las que el personal activó el sistema de ventas.</p>
+                <table>
+                    <thead><tr><th>#</th><th>Fecha de Apertura</th><th>Hora Exacta</th></tr></thead>
+                    <tbody id="lista-inicios-turno"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CORTE DETALLADO -->
+    <div id="modal-corte" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">📊 Resumen Completo del Corte de Caja</div>
+            <div id="corte-resumen-html"></div>
+            <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
+                <button class="btn" onclick="cerrarModal('modal-corte')">Cerrar Ventana</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL VISTA DE TICKET COBRO/HISTORIAL -->
+    <div id="modal-ticket" class="modal">
+        <div class="modal-content" style="max-width: 350px; padding: 20px;">
+            <div id="ticket-impresion-html"></div>
+            <div style="display: flex; gap: 10px; justify-content: center; margin-top: 15px;">
+                <button class="btn btn-danger" onclick="cerrarModal('modal-ticket')" style="flex: 1; padding: 8px;">Cerrar</button>
+                <button class="btn" onclick="window.print()" style="flex: 1; padding: 8px; background-color: #2ecc71;">🖨️ Imprimir</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let inventario = JSON.parse(localStorage.getItem('pos_inventario')) || [];
+        let historialVentas = JSON.parse(localStorage.getItem('pos_ventas')) || [];
+        let listaGastos = JSON.parse(localStorage.getItem('pos_gastos')) || [];
+        let listaIniciosTurno = JSON.parse(localStorage.getItem('pos_inicios_turno')) || [];
+        let carrito = [];
+        
+        let intervaloContador;
+        let turnoActivo = false;
+
+        // --- RELOJ ---
+        function iniciarReloj() {
+            setInterval(() => {
+                const ahora = new Date();
+                const opcionesHora = { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
+                document.getElementById('reloj').innerText = ahora.toLocaleTimeString('es-MX', opcionesHora);
+            }, 1000);
+        }
+
+        function formatearTiempo(segundosTotales) {
+            let hrs = Math.floor(segundosTotales / 3600);
+            let mins = Math.floor((segundosTotales % 3600) / 60);
+            let segs = segundosTotales % 60;
+            return `${hrs < 10 ? '0' + hrs : hrs}:${mins < 10 ? '0' + mins : mins}:${segs < 10 ? '0' + segs : segs}`;
+        }
+
+        // --- CONTROL TURNO PERSISTENTE Y ASISTENCIA ---
+        function verificarTurnoActivo() {
+            const finTurnoTimestamp = localStorage.getItem('pos_fin_turno_time');
+            
+            if (finTurnoTimestamp) {
+                const ahora = Date.now();
+                const tiempoRestanteSegundos = Math.floor((parseInt(finTurnoTimestamp) - ahora) / 1000);
+
+                if (tiempoRestanteSegundos > 0) {
+                    activarInterfazTurno(tiempoRestanteSegundos);
+                } else {
+                    localStorage.removeItem('pos_fin_turno_time');
+                    finalizarTurno(true);
+                }
+            }
+        }
+
+        function manejarClickTurno() {
+            if (!turnoActivo) {
+                const fechaActual = new Date();
+                const fechaTxt = fechaActual.toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
+                const horaTxt = fechaActual.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+                listaIniciosTurno.unshift({ fecha: fechaTxt, hora: horaTxt });
+                localStorage.setItem('pos_inicios_turno', JSON.stringify(listaIniciosTurno));
+
+                const duracionTurnoSegundos = 28800;
+                const finTurnoTimestamp = Date.now() + (duracionTurnoSegundos * 1000);
+                
+                localStorage.setItem('pos_fin_turno_time', finTurnoTimestamp);
+                activarInterfazTurno(duracionTurnoSegundos);
+                renderIniciosTurno();
+            } else {
+                const pinIngresado = prompt("🔒 Ingrese el PIN de seguridad para finalizar el turno antes de tiempo:");
+                if (pinIngresado === "1818") {
+                    localStorage.removeItem('pos_fin_turno_time');
+                    finalizarTurno(false);
+                } else if (pinIngresado !== null) {
+                    alert("❌ PIN Incorrecto. El turno continuará ejecutándose.");
+                }
+            }
+        }
+
+        function activarInterfazTurno(segundosIniciales) {
+            turnoActivo = true;
+            document.getElementById('area-contenido').classList.remove('desactivado');
+            
+            const btnTurno = document.getElementById('btn-iniciar-turno');
+            const txtContador = document.getElementById('contador-regresivo');
+            
+            btnTurno.style.backgroundColor = "#e67e22";
+            btnTurno.innerText = "🛑 Terminar Turno";
+            txtContador.style.display = "block";
+            
+            let tiempoRestante = segundosIniciales;
+            txtContador.innerText = formatearTiempo(tiempoRestante);
+
+            clearInterval(intervaloContador);
+            intervaloContador = setInterval(() => {
+                tiempoRestante--;
+                if (tiempoRestante <= 0) {
+                    clearInterval(intervaloContador);
+                    localStorage.removeItem('pos_fin_turno_time');
+                    finalizarTurno(true);
+                } else {
+                    txtContador.innerText = formatearTiempo(tiempoRestante);
+                }
+            }, 1000);
+        }
+
+        function finalizarTurno(porExpiracion) {
+            clearInterval(intervaloContador);
+            turnoActivo = false;
+            document.getElementById('area-contenido').classList.add('desactivado');
+            
+            const btnTurno = document.getElementById('btn-iniciar-turno');
+            const txtContador = document.getElementById('contador-regresivo');
+            
+            btnTurno.style.backgroundColor = "#2ecc71";
+            btnTurno.innerText = "⏱️ Iniciar Turno";
+            txtContador.style.display = "none";
+            
+            if(porExpiracion) {
+                alert("🚫 El tiempo límite de las 8 horas ha concluido.");
+            } else {
+                alert("🔓 Turno finalizado exitosamente mediante PIN.");
+            }
+            generarCorte();
+        }
+
+        function renderIniciosTurno() {
+            const tbody = document.getElementById('lista-inicios-turno');
+            tbody.innerHTML = '';
+            if (listaIniciosTurno.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#7f8c8d;">No hay registros de aperturas guardados.</td></tr>`;
+                return;
+            }
+            listaIniciosTurno.forEach((t, index) => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${listaIniciosTurno.length - index}</td>
+                        <td><strong>${t.fecha}</strong></td>
+                        <td style="color:#2ecc71; font-weight:bold; font-family:monospace;">${t.hora}</td>
+                    </tr>`;
+            });
+        }
+
+        function switchView(viewId) {
+            document.querySelectorAll('.view').forEach(view => view.classList.remove('active'));
+            document.querySelectorAll('.sidebar button.nav-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(viewId).classList.add('active');
+            document.getElementById('nav-' + viewId).classList.add('active');
+            
+            if(viewId === 'inventario-view') renderInventario();
+            if(viewId === 'ventas-view') renderPOS();
+            if(viewId === 'gastos-view') renderGastos();
+            if(viewId === 'tickets-view') renderHistorial();
+            if(viewId === 'asistencia-view') renderIniciosTurno();
+        }
+
+        // --- INVENTARIO ---
+        function guardarProducto(e) {
+            e.preventDefault();
+            const id = document.getElementById('prod-id').value.trim();
+            const nombre = document.getElementById('prod-nombre').value.trim();
+            const precio = parseFloat(document.getElementById('prod-precio').value);
+            const stock = parseInt(document.getElementById('prod-stock').value);
+
+            const index = inventario.findIndex(p => p.id === id);
+            if (index > -1) inventario[index] = { id, nombre, precio, stock };
+            else inventario.push({ id, nombre, precio, stock });
+
+            localStorage.setItem('pos_inventario', JSON.stringify(inventario));
+            document.getElementById('form-producto').reset();
+            renderInventario(); renderPOS();
+        }
+
+        function renderInventario() {
+            const tbody = document.getElementById('lista-inventario-completo');
+            tbody.innerHTML = '';
+            inventario.forEach(p => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${p.id}</td>
+                        <td>${p.nombre}</td>
+                        <td>$${p.precio.toFixed(2)}</td>
+                        <td>${p.stock} pzas.</td>
+                        <td>
+                            <button class="btn-stock" onclick="agregarMasStock('${p.id}')">➕ Stock</button>
+                            <button class="btn btn-danger" style="padding: 5px 10px; font-size: 0.85rem;" onclick="eliminarProducto('${p.id}')">Eliminar</button>
+                        </td>
+                    </tr>`;
+            });
+        }
+
+        function agregarMasStock(id) {
+            const producto = inventario.find(p => p.id === id);
+            if (!producto) return;
+            const cantidadExtra = prompt(`¿Cuántas piezas deseas agregar a "${producto.nombre}"? Stock actual: ${producto.stock}`);
+            const cantidadNum = parseInt(cantidadExtra);
+            if (!isNaN(cantidadNum) && cantidadNum > 0) {
+                producto.stock += cantidadNum;
+                localStorage.setItem('pos_inventario', JSON.stringify(inventario));
+                renderInventario(); renderPOS();
+            }
+        }
+
+        function eliminarProducto(id) {
+            if(confirm("¿Seguro que deseas eliminar este producto?")) {
+                inventario = inventario.filter(p => p.id !== id);
+                localStorage.setItem('pos_inventario', JSON.stringify(inventario));
+                renderInventario(); renderPOS();
+            }
+        }
+
+        // --- VENTAS Y CARRO ---
+        function filtrarProductosPOS() {
+            const busqueda = document.getElementById('pos-buscar-producto').value.toLowerCase().trim();
+            const select = document.getElementById('pos-select-producto');
+            const tbodyPOS = document.getElementById('lista-pos-productos');
+            select.innerHTML = '<option value="">-- Selecciona un producto --</option>';
+            tbodyPOS.innerHTML = '';
+
+            inventario.forEach(p => {
+                if (busqueda === "" || p.nombre.toLowerCase().includes(busqueda) || p.id.toLowerCase().includes(busqueda)) {
+                    if(p.stock > 0) select.innerHTML += `<option value="${p.id}">${p.nombre} - $${p.precio.toFixed(2)}</option>`;
+                    tbodyPOS.innerHTML += `<tr style="cursor: pointer;" onclick="agregarAlCarrito('${p.id}')"><td>${p.id}</td><td>${p.nombre}</td><td>$${p.precio.toFixed(2)}</td><td>${p.stock}</td></tr>`;
+                }
+            });
+        }
+
+        function agregarAlCarrito(id) {
+            if (!id) return;
+            const producto = inventario.find(p => p.id === id);
+            if (!producto) return;
+            
+            const item = carrito.find(i => i.id === id);
+            if (item) {
+                if (item.cantidad < producto.stock) {
+                    item.cantidad++;
+                }
+            } else {
+                carrito.push({ ...producto, cantidad: 1 });
+            }
+            renderCarrito();
+        }
+
+        function cambiarCantidadManual(id, valor) {
+            const productoInventario = inventario.find(p => p.id === id);
+            const itemCarrito = carrito.find(i => i.id === id);
+            if (!itemCarrito || !productoInventario) return;
+
+            let nuevaCantidad = parseInt(valor);
+
+            if (isNaN(nuevaCantidad) || nuevaCantidad < 1) {
+                alert("La cantidad mínima debe ser 1 pieza.");
+                nuevaCantidad = 1;
+            } else if (nuevaCantidad > productoInventario.stock) {
+                alert(`No puedes vender más del stock disponible. Stock máximo de este producto: ${productoInventario.stock} pzas.`);
+                nuevaCantidad = productoInventario.stock;
+            }
+
+            itemCarrito.cantidad = nuevaCantidad;
+            actualizarPreciosCarrito();
+        }
+
+        function eliminarDelCarrito(id) {
+            carrito = carrito.filter(i => i.id !== id);
+            renderCarrito();
+        }
+
+        function renderCarrito() {
+            const tbody = document.getElementById('lista-carrito');
+            tbody.innerHTML = '';
+            
+            carrito.forEach(i => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${i.nombre}</td>
+                        <td>
+                            <input type="number" class="cart-qty-input" value="${i.cantidad}" min="1" onchange="cambiarCantidadManual('${i.id}', this.value)">
+                        </td>
+                        <td>$${(i.precio * i.cantidad).toFixed(2)}</td>
+                        <td><button onclick="eliminarDelCarrito('${i.id}')" style="background:none; border:none; color:#e74c3c; cursor:pointer; font-weight:bold;">X</button></td>
+                    </tr>`;
+            });
+            actualizarPreciosCarrito();
+        }
+
+        function actualizarPreciosCarrito() {
+            let total = 0;
+            carrito.forEach(i => {
+                total += i.precio * i.cantidad;
+            });
+            
+            const filas = document.getElementById('lista-carrito').children;
+            carrito.forEach((item, index) => {
+                if(filas[index]) {
+                    filas[index].children[2].innerText = `$${(item.precio * item.cantidad).toFixed(2)}`;
+                }
+            });
+
+            const desc = parseInt(document.getElementById('pos-descuento').value) || 0;
+            total = total - (total * (desc / 100));
+            document.getElementById('cart-total').innerText = total.toFixed(2);
+        }
+
+        // --- PROCESAR VENTA ---
+        function procesarVenta() {
+            if(carrito.length === 0) return;
+            
+            const total = parseFloat(document.getElementById('cart-total').innerText);
+            const ticketId = 'TK-' + Math.floor(100000 + Math.random() * 900000);
+            const descPorcentaje = parseInt(document.getElementById('pos-descuento').value) || 0;
+            const fechaHoraTxt = new Date().toLocaleString('es-MX');
+
+            const productosVendidosDetalle = carrito.map(i => ({
+                id: i.id,
+                nombre: i.nombre,
+                actualizarPreciosCarrito: i.cantidad, // Mantiene consistencia de asignación
+                cantidad: i.cantidad,
+                precioUnitario: i.precio,
+                totalItem: i.precio * i.cantidad
+            }));
+            
+            carrito.forEach(item => {
+                const p = inventario.find(prod => prod.id === item.id);
+                if(p) p.stock -= item.cantidad;
+            });
+
+            const nuevaVenta = {
+                id: ticketId,
+                fecha: fechaHoraTxt,
+                fechaISO: new Date().toISOString().split('T')[0],
+                productosText: carrito.map(i => `${i.nombre} (x${i.cantidad})`).join(', '),
+                detalleProductos: productosVendidosDetalle,
+                descuentoAplicado: descPorcentaje > 0 ? true : false,
+                montoDescuento: descPorcentaje > 0 ? (total / (1 - (descPorcentaje/100))) * (descPorcentaje/100) : 0,
+                total: total
+            };
+
+            historialVentas.unshift(nuevaVenta);
+            localStorage.setItem('pos_inventario', JSON.stringify(inventario));
+            localStorage.setItem('pos_ventas', JSON.stringify(historialVentas));
+            
+            carrito = [];
+            document.getElementById('pos-descuento').value = "0";
+            renderCarrito(); renderPOS(); renderInventario();
+            mostrarTicketEnPantalla(nuevaVenta);
+        }
+
+        function mostrarTicketEnPantalla(ticketData) {
+            let filasProductos = '';
+            let subtotalFicticio = ticketData.total + ticketData.montoDescuento;
+
+            ticketData.detalleProductos.forEach(p => {
+                filasProductos += `
+                    <tr>
+                        <td>${p.nombre}<br>${p.cantidad}x $${p.precioUnitario.toFixed(2)}</td>
+                        <td style="text-align:right; vertical-align:bottom;">$${p.totalItem.toFixed(2)}</td>
+                    </tr>
+                `;
+            });
+
+            let seccionDescuentoHTML = '';
+            if(ticketData.descuentoAplicado) {
+                seccionDescuentoHTML = `
+                    <p style="display:flex; justify-content:space-between;"><span>Subtotal:</span><span>$${subtotalFicticio.toFixed(2)}</span></p>
+                    <p style="display:flex; justify-content:space-between; color:red;"><span>Descuento:</span><span>-$${ticketData.montoDescuento.toFixed(2)}</span></p>
+                `;
+            }
+
+            document.getElementById('ticket-impresion-html').innerHTML = `
+                <div class="ticket-box">
+                    <h2>REFACCIONARIA GABRIEL</h2>
+                    <p style="text-align:center; font-size:0.75rem;">Gabos POS - Sistema de Control</p>
+                    <div class="ticket-linea"></div>
+                    <p><strong>Folio:</strong> ${ticketData.id}</p>
+                    <p><strong>Fecha:</strong> ${ticketData.fecha}</p>
+                    <div class="ticket-linea"></div>
+                    <table class="ticket-tabla">
+                        <thead>
+                            <tr><th>Concepto</th><th style="text-align:right;">Importe</th></tr>
+                        </thead>
+                        <tbody>
+                            ${filasProductos}
+                        </tbody>
+                    </table>
+                    <div class="ticket-linea"></div>
+                    ${seccionDescuentoHTML}
+                    <p style="display:flex; justify-content:space-between; font-size:1.05rem; font-weight:bold;">
+                        <span>TOTAL:</span><span>$${ticketData.total.toFixed(2)}</span>
+                    </p>
+                    <div class="ticket-linea"></div>
+                    <p style="text-align:center; font-size:0.75rem; margin-top:10px;">¡Gracias por su compra!</p>
+                </div>
+            `;
+            document.getElementById('modal-ticket').style.display = 'flex';
+        }
+
+        function verTicketHistorial(id) {
+            const ticketEnc = historialVentas.find(v => v.id === id);
+            if(ticketEnc) {
+                mostrarTicketEnPantalla(ticketEnc);
+            }
+        }
+
+        // --- ELIMINAR TICKET CON REGRESO DE STOCK (PIN 1818) ---
+        function eliminarTicketHistorial(id) {
+            const pinIngresado = prompt("🔒 Ingrese el PIN de seguridad para eliminar este ticket del historial:");
+            
+            if (pinIngresado === "1818") {
+                if (confirm(`¿Está seguro de eliminar el ticket ${id}? Las piezas vendidas regresarán al inventario.`)) {
+                    const ticketIndex = historialVentas.findIndex(v => v.id === id);
+                    if (ticketIndex > -1) {
+                        const ticket = historialVentas[ticketIndex];
+
+                        // Devolver stock al inventario
+                        if (ticket.detalleProductos) {
+                            ticket.detalleProductos.forEach(item => {
+                                const prodInventario = inventario.find(p => p.id === item.id);
+                                if (prodInventario) {
+                                    prodInventario.stock += item.cantidad;
+                                }
+                            });
+                        }
+
+                        // Eliminar de la lista
+                        historialVentas.splice(ticketIndex, 1);
+
+                        // Guardar cambios en LocalStorage
+                        localStorage.setItem('pos_ventas', JSON.stringify(historialVentas));
+                        localStorage.setItem('pos_inventario', JSON.stringify(inventario));
+
+                        alert("✅ Ticket eliminado correctamente. El inventario ha sido restablecido.");
+                        renderHistorial();
+                    }
+                }
+            } else if (pinIngresado !== null) {
+                alert("❌ PIN Incorrecto. El ticket no ha sido modificado.");
+            }
+        }
+
+        function renderHistorial() {
+            const tbody = document.getElementById('lista-historial');
+            tbody.innerHTML = '';
+            historialVentas.forEach(v => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>${v.id}</strong></td>
+                        <td>${v.fecha}</td>
+                        <td>$${v.total.toFixed(2)}</td>
+                        <td>
+                            <button class="btn btn-info" onclick="verTicketHistorial('${v.id}')">👁️ Ver Ticket</button>
+                            <button class="btn btn-danger" style="padding: 6px 12px; font-size: 0.85rem; margin-left: 5px;" onclick="eliminarTicketHistorial('${v.id}')">❌ Eliminar</button>
+                        </td>
+                    </tr>`;
+            });
+        }
+
+        // --- GASTOS ---
+        function guardarGasto(e) {
+            e.preventDefault();
+            listaGastos.unshift({
+                fecha: new Date().toLocaleString(),
+                fechaISO: new Date().toISOString().split('T')[0],
+                trabajador: document.getElementById('gasto-trabajador').value.trim(),
+                descripcion: document.getElementById('gasto-descripcion').value.trim(),
+                monto: parseFloat(document.getElementById('gasto-monto').value)
+            });
+            localStorage.setItem('pos_gastos', JSON.stringify(listaGastos));
+            document.getElementById('form-gasto').reset();
+            renderGastos();
+        }
+
+        function renderGastos() {
+            const tbody = document.getElementById('lista-gastos');
+            tbody.innerHTML = '';
+            listaGastos.forEach(g => {
+                tbody.innerHTML += `<tr><td>${g.fecha}</td><td><strong>${g.trabajador}</strong></td><td>${g.descripcion}</td><td>$${g.monto.toFixed(2)}</td></tr>`;
+            });
+        }
+
+        // --- CORTE CAJA ---
+        function generarCorte() {
+            const hoyISO = new Date().toISOString().split('T')[0];
+            const ventasHoy = historialVentas.filter(v => v.fechaISO === hoyISO);
+            const gastosHoy = listaGastos.filter(g => g.fechaISO === hoyISO);
+
+            let productosAgrupados = {};
+            let totalVentasDinero = 0;
+            let contadorDescuentos = 0;
+            let dineroDescontadoTotal = 0;
+
+            ventasHoy.forEach(v => {
+                totalVentasDinero += v.total;
+                if(v.descuentoAplicado) {
+                    contadorDescuentos++;
+                    dineroDescontadoTotal += v.montoDescuento;
+                }
+                if (v.detalleProductos) {
+                    v.detalleProductos.forEach(p => {
+                        if (!productosAgrupados[p.id]) {
+                            productosAgrupados[p.id] = { nombre: p.nombre, cantidad: 0, totalGenerado: 0 };
+                        }
+                        productosAgrupados[p.id].cantidad = (productosAgrupados[p.id].cantidad || 0) + p.cantidad;
+                        productosAgrupados[p.id].totalGenerado = (productosAgrupados[p.id].totalGenerado || 0) + p.totalItem;
+                    });
+                }
+            });
+
+            let tablaProductosHTML = `<table class="tabla-corte"><thead><tr><th>Producto</th><th>Cant. Vendida</th><th>Total Generado</th></tr></thead><tbody>`;
+            let tieneProductos = false;
+            for (let id in productosAgrupados) {
+                tieneProductos = true;
+                tablaProductosHTML += `<tr><td>${productosAgrupados[id].nombre}</td><td>${productosAgrupados[id].cantidad} pzas.</td><td><strong>$${productosAgrupados[id].totalGenerado.toFixed(2)}</strong></td></tr>`;
+            }
+            if(!tieneProductos) tablaProductosHTML += `<tr><td colspan="3" style="text-align:center; color:#7f8c8d;">No se vendieron productos hoy.</td></tr>`;
+            tablaProductosHTML += `</tbody></table>`;
+
+            let tablaGastosHTML = `<table class="tabla-corte"><thead><tr><th>Persona</th><th>Concepto / Gasto</th><th>Monto</th></tr></thead><tbody>`;
+            let totalGastosDinero = 0;
+            gastosHoy.forEach(g => {
+                totalGastosDinero += g.monto;
+                tablaGastosHTML += `<tr><td><strong>${g.trabajador}</strong></td><td>${g.descripcion}</td><td style="color:#e74c3c;">-$${g.monto.toFixed(2)}</td></tr>`;
+            });
+            if(gastosHoy.length === 0) tablaGastosHTML += `<tr><td colspan="3" style="text-align:center; color:#7f8c8d;">No se registraron gastos hoy.</td></tr>`;
+            tablaGastosHTML += `</tbody></table>`;
+
+            let cajaFinal = totalVentasDinero - totalGastosDinero;
+
+            document.getElementById('corte-resumen-html').innerHTML = `
+                <p><strong>Fecha del Reporte:</strong> ${new Date().toLocaleDateString('es-MX')}</p>
+                <div class="seccion-titulo-corte">📦 DESGLOSE DE ARTÍCULOS VENDIDOS</div>
+                ${tablaProductosHTML}
+                <div class="seccion-titulo-corte">💸 GASTOS REGISTRADOS DEL DÍA</div>
+                ${tablaGastosHTML}
+                <div class="seccion-titulo-corte">🏷️ CONTROL DE DESCUENTOS</div>
+                <div style="padding: 10px 5px; font-size: 0.95rem; line-height: 1.5;">
+                    <p>• Cantidad de descuentos aplicados hoy: <strong>${contadorDescuentos} veces</strong></p>
+                    <p>• Total de dinero descontado: <strong style="color:#e67e22;">$${dineroDescontadoTotal.toFixed(2)}</strong></p>
+                </div>
+                <div class="seccion-titulo-corte" style="background:#2ecc71; color:white;">💰 TOTALES Y BALANCE DE CAJA</div>
+                <div style="padding: 12px 5px; font-size: 1.1rem; line-height: 1.8;">
+                    <p style="display:flex; justify-content:space-between;"><span>(+) Total Ingresado por Ventas:</span> <strong>$${totalVentasDinero.toFixed(2)}</strong></p>
+                    <p style="display:flex; justify-content:space-between; color:#e74c3c;"><span>(-) Total Gastos del Día:</span> <strong>-$${totalGastosDinero.toFixed(2)}</strong></p>
+                    <hr style="margin: 8px 0; border: 0; border-top: 2px dashed #bdc3c7;">
+                    <p style="display:flex; justify-content:space-between; font-size:1.4rem; font-weight:bold; color:#2c3e50;">
+                        <span>💵 EFECTIVO NETO EN CAJA:</span> <span>$${cajaFinal.toFixed(2)}</span>
+                    </p>
+                </div>
+            `;
+            document.getElementById('modal-corte').style.display = 'flex';
+        }
+
+        function renderPOS() { filtrarProductosPOS(); }
+        function cerrarModal(id) { document.getElementById(id).style.display = 'none'; }
+
+        window.onload = function() {
+            iniciarReloj();
+            renderInventario();
+            renderPOS();
+            renderIniciosTurno();
+            verificarTurnoActivo();
+        };
+    </script>
+</body>
+</html>
